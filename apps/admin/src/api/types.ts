@@ -189,6 +189,56 @@ export interface AppUpdateReq {
   description?: string
 }
 
+/** `AppResolveRep` (`GET /app/resolve?namespace=&kube_name=`). */
+export interface AppResolveRep {
+  found: boolean
+  app?: AppMain | null
+  /** 'Secret' | 'ConfigMap' | '' */
+  kube_kind: string
+  object_id: string
+  object_slug: string
+}
+
+/** `AppKeySt` — key metadata without secret value (`GET /app/{id}/keys`). */
+export interface AppKeySt {
+  key: string
+  kube_kind: string
+  kube_name: string
+  is_secret: boolean
+  active: boolean
+  value_size: number | string
+  value_hash: string
+  updated_at: string
+  updated_by: string
+  synced: boolean
+  item_id: string
+  parent_id: string
+}
+
+export interface AppKeysRep {
+  keys: AppKeySt[]
+}
+
+/** `AppDriftObjectSt` — kusec ↔ cluster comparison (`GET /app/{id}/drift`). */
+export interface AppDriftObjectSt {
+  kube_kind: string
+  kube_name: string
+  namespace: string
+  object_id: string
+  exists_in_cluster: boolean
+  managed: boolean
+  missing_in_cluster: string[]
+  extra_in_cluster: string[]
+  value_differs: string[]
+  not_synced_since?: string | null
+  foreign: boolean
+}
+
+export interface AppDriftRep {
+  in_cluster: boolean
+  objects: AppDriftObjectSt[]
+}
+
 /**
  * TypeScript mirrors of the kusec `Secret` proto messages
  * (see api/proto/kusec_v1/secret.proto).

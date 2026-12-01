@@ -5,6 +5,7 @@ import { apiErrorRequestId } from '@/api/errors'
 import { ApiError, apiErrorMessage } from '@/api/http'
 import { syncKube } from '@/api/kube'
 import type { KubeSyncConfigMapsRep, KubeSyncSecretsRep } from '@/api/types'
+import { useWorkspaceStore } from '@/stores/workspace'
 
 /**
  * Sync-specific wording for error codes; the rest (`not_in_cluster`,
@@ -91,6 +92,11 @@ export function useKubeSync() {
         configmaps: rep.configmaps,
       }
       reportVisible.value = true
+      // Refresh active workspace drift & key sync status immediately after sync.
+      const workspaceStore = useWorkspaceStore()
+      if (workspaceStore.appId && (!appId || workspaceStore.appId === appId)) {
+        void workspaceStore.refreshMonitoring()
+      }
     } catch (error) {
       const detail = syncErrorText(error)
       // Persistent (duration: 0) so a one-shot toast can't be missed — and the

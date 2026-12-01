@@ -3,9 +3,12 @@ import { buildListQuery } from './query'
 import type {
   AppCreateReq,
   AppCreateRep,
+  AppDriftRep,
+  AppKeysRep,
   AppListRep,
   AppListReq,
   AppMain,
+  AppResolveRep,
   AppUpdateReq,
 } from './types'
 
@@ -45,4 +48,20 @@ export function deleteApp(id: string): Promise<void> {
   return apiFetch<void>(`/app/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   })
+}
+
+export function getAppDrift(id: string): Promise<AppDriftRep> {
+  return apiFetch<AppDriftRep>(`/app/${encodeURIComponent(id)}/drift`)
+}
+
+export function getAppKeys(id: string): Promise<AppKeysRep> {
+  return apiFetch<AppKeysRep>(`/app/${encodeURIComponent(id)}/keys`)
+}
+
+export function resolveAppObject(
+  namespace: string,
+  kubeName: string,
+): Promise<AppResolveRep> {
+  const query = buildListQuery(undefined, { namespace, kube_name: kubeName })
+  return apiFetch<AppResolveRep>(`/app/resolve${query}`)
 }

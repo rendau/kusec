@@ -8,7 +8,10 @@ import { lintGutter, linter } from '@codemirror/lint'
 import type { Diagnostic } from '@codemirror/lint'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { parseDocument } from 'yaml'
-import { useOsTheme, useThemeVars } from 'naive-ui'
+import { useThemeVars } from 'naive-ui'
+import { storeToRefs } from 'pinia'
+
+import { useAppStore } from '@/stores/app'
 
 const props = withDefaults(
   defineProps<{
@@ -32,7 +35,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{ 'update:value': [value: string] }>()
 
-const osTheme = useOsTheme()
+const { isDark } = storeToRefs(useAppStore())
 const themeVars = useThemeVars()
 
 const container = ref<HTMLElement | null>(null)
@@ -64,7 +67,7 @@ function languageExtensions(format: 'text' | 'yaml' | 'json') {
 }
 
 function themeExtensions() {
-  return osTheme.value === 'dark' ? [oneDark] : []
+  return isDark.value ? [oneDark] : []
 }
 
 onMounted(() => {
@@ -134,8 +137,8 @@ watch(
   },
 )
 
-// OS theme change → swap editor theme.
-watch(osTheme, () => {
+// Theme change (manual toggle or OS theme) → swap editor theme.
+watch(isDark, () => {
   view?.dispatch({ effects: themeComp.reconfigure(themeExtensions()) })
 })
 </script>

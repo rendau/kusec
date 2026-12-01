@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive } from 'vue'
+import { computed, onMounted, reactive } from 'vue'
 import { storeToRefs } from 'pinia'
 import {
   NButton,
@@ -18,9 +18,11 @@ import { createConfigMap, updateConfigMap } from '@/api/configmap'
 import type { ConfigMapMain, ConfigMapUpdateReq } from '@/api/types'
 import { useAppOptions } from '@/composables/useAppOptions'
 import { useEntityForm } from '@/composables/useEntityForm'
+import { useAppsStore } from '@/stores/apps'
 import { useAuthStore } from '@/stores/auth'
 
 const { isAdmin } = storeToRefs(useAuthStore())
+const appsStore = useAppsStore()
 
 const props = defineProps<{
   show: boolean
@@ -119,6 +121,14 @@ onMounted(() => {
 function close(): void {
   emit('update:show', false)
 }
+
+const k8sNamePreview = computed<string>(() => {
+  const slug = model.slug_name.trim()
+  if (!slug) return ''
+  if (model.exact_slug) return slug
+  const appSlug = model.app_id ? appsStore.getById(model.app_id)?.slug_name : null
+  return appSlug ? `kusec-${appSlug}-${slug}` : `kusec-<app>-${slug}`
+})
 </script>
 
 <template>
@@ -151,11 +161,16 @@ function close(): void {
         />
       </NFormItem>
       <NFormItem label="Slug" path="slug_name">
-        <NInput
-          v-model:value="model.slug_name"
-          placeholder="e.g. app-config"
-          clearable
-        />
+        <NSpace vertical :size="4" style="width: 100%">
+          <NInput
+            v-model:value="model.slug_name"
+            placeholder="e.g. app-config"
+            clearable
+          />
+          <NText v-if="k8sNamePreview" depth="3" style="font-size: 12px">
+            Kubernetes ConfigMap: <code class="k-mono">{{ k8sNamePreview }}</code>
+          </NText>
+        </NSpace>
       </NFormItem>
       <NFormItem v-if="isAdmin" label="Exact slug" path="exact_slug">
         <NSpace vertical size="small">

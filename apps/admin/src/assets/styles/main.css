@@ -8,8 +8,99 @@
     Arial,
     sans-serif;
   line-height: 1.5;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* ── Nordic Night (Dark) design tokens ─────────────────────────────────── */
+:root[data-kusec-theme='dark'] {
+  --k-rail: #19202b;
+  --k-rail-text: #8ea0b8;
+  --k-rail-hover: rgba(210, 226, 248, 0.09);
+  --k-rail-active-bg: rgba(52, 199, 123, 0.19);
+  --k-rail-active-fg: #54db95;
+  --k-rail-border: rgba(210, 226, 248, 0.09);
+
+  --k-sidebar: #202937;
+  --k-sidebar-hover: rgba(210, 226, 248, 0.065);
+  --k-sidebar-active: #2b3749;
+  --k-bg: #252f3e;
+  --k-surface: #2c3748;
+  --k-surface-2: #263040;
+  --k-hover: rgba(210, 226, 248, 0.055);
+  --k-active: rgba(52, 199, 123, 0.16);
+  --k-border: rgba(210, 226, 248, 0.11);
+  --k-border-strong: rgba(210, 226, 248, 0.2);
+
+  --k-text: #e6edf5;
+  --k-text-2: #a9b8cc;
+  --k-text-3: #7c8fa8;
+
+  --k-brand: #27a866;
+  --k-brand-bright: #4fd68f;
+  --k-brand-soft: rgba(52, 199, 123, 0.16);
+  --k-brand-border: rgba(79, 214, 143, 0.36);
+
+  --k-amber: #ebb054;
+  --k-amber-soft: rgba(235, 176, 84, 0.15);
+  --k-amber-border: rgba(235, 176, 84, 0.34);
+
+  --k-blue: #75aef8;
+  --k-blue-soft: rgba(117, 174, 248, 0.16);
+  --k-blue-border: rgba(117, 174, 248, 0.34);
+
+  --k-red: #f07b7b;
+  --k-red-soft: rgba(240, 123, 123, 0.16);
+  --k-red-border: rgba(240, 123, 123, 0.34);
+
+  --k-code-bg: #1e2634;
+  --k-shadow: 0 1px 2px rgba(10, 15, 24, 0.32), 0 6px 16px rgba(10, 15, 24, 0.16);
+}
+
+/* ── Nordic Slate (Light) design tokens ────────────────────────────────── */
+:root[data-kusec-theme='light'] {
+  --k-rail: #1c2430;
+  --k-rail-text: #9aa8bc;
+  --k-rail-hover: rgba(255, 255, 255, 0.09);
+  --k-rail-active-bg: rgba(48, 200, 120, 0.19);
+  --k-rail-active-fg: #5be098;
+  --k-rail-border: rgba(255, 255, 255, 0.09);
+
+  --k-sidebar: #dfe5ee;
+  --k-sidebar-hover: rgba(15, 23, 42, 0.06);
+  --k-sidebar-active: #f4f7fb;
+  --k-bg: #e9eef5;
+  --k-surface: #f5f7fb;
+  --k-surface-2: #e4eaf3;
+  --k-hover: rgba(15, 23, 42, 0.045);
+  --k-active: rgba(19, 138, 75, 0.12);
+  --k-border: rgba(15, 23, 42, 0.12);
+  --k-border-strong: rgba(15, 23, 42, 0.22);
+
+  --k-text: #141c27;
+  --k-text-2: #445166;
+  --k-text-3: #64748b;
+
+  --k-brand: #138a4b;
+  --k-brand-bright: #0f723d;
+  --k-brand-soft: rgba(19, 138, 75, 0.12);
+  --k-brand-border: rgba(19, 138, 75, 0.34);
+
+  --k-amber: #a15c07;
+  --k-amber-soft: rgba(217, 119, 6, 0.14);
+  --k-amber-border: rgba(180, 105, 14, 0.34);
+
+  --k-blue: #1d4ed8;
+  --k-blue-soft: rgba(29, 78, 216, 0.11);
+  --k-blue-border: rgba(29, 78, 216, 0.28);
+
+  --k-red: #b91c1c;
+  --k-red-soft: rgba(185, 28, 28, 0.11);
+  --k-red-border: rgba(185, 28, 28, 0.28);
+
+  --k-code-bg: #dae2ee;
+  --k-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 4px 12px rgba(15, 23, 42, 0.04);
 }
 
 * {
@@ -22,14 +113,32 @@ body,
   margin: 0;
   padding: 0;
   height: 100%;
+  background: var(--k-bg);
+  color: var(--k-text);
+}
+
+.k-mono {
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+/* Subtle themed scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--k-border-strong);
+  border-radius: 999px;
 }
 
 /*
  * Mobile: stack a card / page-header title above its action area instead of
- * letting the actions squeeze a (single-word) title down to a sliver. Add the
- * `stack-header` class to the NCard (or the card wrapping an NPageHeader).
- * naive-ui lays the title (`__main`, flex:1 min-width:0) and `__extra` in one
- * flex row; forcing the title to a full-width basis drops the actions below it.
+ * letting the actions squeeze a (single-word) title down to a sliver.
  */
 @media (max-width: 768px) {
   .stack-header .n-card-header {
@@ -61,31 +170,27 @@ body,
   }
 }
 
-/*
- * Route transitions. Defined globally because the transition classes are
- * applied to the routed component's root element, which a parent's scoped
- * styles would not match.
- */
+/* Route transitions */
 .page-enter-active,
 .page-leave-active {
   transition:
-    opacity 0.18s ease,
-    transform 0.18s ease;
+    opacity 0.16s ease,
+    transform 0.16s ease;
 }
 
 .page-enter-from {
   opacity: 0;
-  transform: translateY(6px);
+  transform: translateY(4px);
 }
 
 .page-leave-to {
   opacity: 0;
-  transform: translateY(-6px);
+  transform: translateY(-4px);
 }
 
 .root-fade-enter-active,
 .root-fade-leave-active {
-  transition: opacity 0.2s ease;
+  transition: opacity 0.18s ease;
 }
 
 .root-fade-enter-from,
@@ -107,11 +212,7 @@ body,
   }
 }
 
-/*
- * A link inside hint text: inherits the text color (readable in both the
- * light and the dark theme) and is marked by an underline. A bare <a> gets
- * the browser's default blue, which is unreadable on the dark background.
- */
+/* Link inside hint text: readable in both light and dark themes. */
 .inline-link {
   color: inherit;
   text-decoration: underline;

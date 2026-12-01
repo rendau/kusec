@@ -110,6 +110,13 @@ function onPageSizeChange(size: number): void {
 // ── Expanded run details (objects are fetched lazily) ──────
 
 const objectsByRun = reactive<Record<string, SyncRunObject[] | 'loading' | 'error'>>({})
+const mobileExpanded = reactive<Record<string, boolean>>({})
+
+function toggleMobileRun(runId: string): void {
+  const next = !mobileExpanded[runId]
+  mobileExpanded[runId] = next
+  if (next) void loadObjects(runId)
+}
 
 async function loadObjects(runId: string): Promise<void> {
   if (objectsByRun[runId] && objectsByRun[runId] !== 'error') return
@@ -328,10 +335,15 @@ defineExpose({ refresh: fetchRuns })
       <NEmpty v-if="!loading && !rows.length" description="No sync runs" />
       <div v-else class="run-cards">
         <div v-for="row in rows" :key="row.id" class="run-card">
-          <NSpace align="center" :size="6" :wrap-item="false">
-            <component :is="() => statusTag(row)" />
-            <NText style="font-size: 13px">{{ formatDate(row.started_at) }}</NText>
-          </NSpace>
+          <NFlex justify="space-between" align="center" :size="6">
+            <NSpace align="center" :size="6" :wrap-item="false">
+              <component :is="() => statusTag(row)" />
+              <NText style="font-size: 13px">{{ formatDate(row.started_at) }}</NText>
+            </NSpace>
+            <NButton text size="tiny" type="primary" @click="toggleMobileRun(row.id)">
+              {{ mobileExpanded[row.id] ? 'Hide objects' : 'Objects' }}
+            </NButton>
+          </NFlex>
           <NText depth="3" style="font-size: 12px; display: block; margin-top: 4px">
             {{ row.actor_name || '—' }} · {{ row.source }} · {{ durationLabel(row) }}
             <template v-if="!props.appId"> · {{ scopeLabel(row) }}</template>
@@ -343,6 +355,9 @@ defineExpose({ refresh: fetchRuns })
           >
             {{ row.error }}
           </NText>
+          <div v-if="mobileExpanded[row.id]" class="run-card__objects">
+            <component :is="() => renderObjects(row)" />
+          </div>
         </div>
       </div>
     </template>
@@ -380,8 +395,15 @@ defineExpose({ refresh: fetchRuns })
 }
 
 .run-card {
-  border: 1px solid var(--n-border-color, rgba(128, 128, 128, 0.2));
+  border: 1px solid var(--k-border);
+  background: var(--k-surface);
   border-radius: 8px;
   padding: 10px 12px;
+}
+
+.run-card__objects {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--k-border);
 }
 </style>

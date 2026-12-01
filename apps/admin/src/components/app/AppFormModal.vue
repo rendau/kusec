@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import {
   NButton,
   NForm,
@@ -51,6 +51,26 @@ const model = reactive<FormModel>({
   active: true,
 })
 
+// Auto-generate k8s-safe slug from name while creating until user edits slug manually.
+const slugTouched = ref(false)
+
+function toSlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+watch(
+  () => model.name,
+  (val) => {
+    if (!props.app && !slugTouched.value) {
+      model.slug_name = toSlug(val)
+    }
+  },
+)
+
 const rules: FormRules = {
   namespace: [
     { required: true, message: 'Namespace is required', trigger: ['blur', 'input'] },
@@ -65,6 +85,7 @@ const { formRef, submitting, isEdit, submit } = useEntityForm<AppMain, AppCreate
   show: () => props.show,
   entity: () => props.app,
   seed: (app) => {
+    slugTouched.value = Boolean(app)
     // "default" предвыбран и в кластере (он там есть), и вне кластера.
     model.namespace = app?.namespace ?? 'default'
     model.name = app?.name ?? ''
@@ -142,6 +163,7 @@ function close(): void {
           v-model:value="model.slug_name"
           placeholder="e.g. payments-api"
           clearable
+          @input="slugTouched = true"
         />
       </NFormItem>
       <NFormItem label="Description" path="description">

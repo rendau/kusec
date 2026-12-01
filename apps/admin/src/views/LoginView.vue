@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NAlert, NButton, NCard, NForm, NFormItem, NInput, NSpin } from 'naive-ui'
+import { NAlert, NButton, NCard, NForm, NFormItem, NIcon, NInput, NSpin } from 'naive-ui'
 import type { FormInst, FormRules } from 'naive-ui'
+import { Moon, Sun } from '@vicons/tabler'
+import { storeToRefs } from 'pinia'
 
 import { ApiError, apiErrorMessage } from '@/api/http'
 import { createUser, getBootstrapStatus } from '@/api/usr'
+import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 
+const appStore = useAppStore()
+const { isDark } = storeToRefs(appStore)
 const authStore = useAuthStore()
 const route = useRoute()
 const router = useRouter()
@@ -133,6 +138,17 @@ onMounted(async () => {
 
 <template>
   <main class="login-page">
+    <NButton
+      quaternary
+      circle
+      class="login-theme-btn"
+      :aria-label="isDark ? 'Switch to light theme' : 'Switch to dark theme'"
+      @click="appStore.setThemeMode(isDark ? 'light' : 'dark')"
+    >
+      <template #icon>
+        <NIcon :component="isDark ? Sun : Moon" />
+      </template>
+    </NButton>
     <NCard class="login-card">
       <div class="login-brand">
         <img src="/mark.svg" alt="" class="login-brand__logo" />
@@ -227,6 +243,7 @@ onMounted(async () => {
 
 <style scoped>
 .login-page {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -236,11 +253,19 @@ onMounted(async () => {
   min-height: 100vh;
   min-height: 100dvh;
   padding: 24px;
+  background: var(--k-bg);
+}
+
+.login-theme-btn {
+  position: absolute;
+  top: 16px;
+  right: 16px;
 }
 
 .login-card {
   width: 100%;
-  max-width: 380px;
+  max-width: 390px;
+  box-shadow: var(--k-shadow);
 }
 
 .login-brand {

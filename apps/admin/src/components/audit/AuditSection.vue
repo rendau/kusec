@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import {
+  NButton,
   NDataTable,
   NEmpty,
   NFlex,
@@ -37,6 +38,7 @@ const filters = reactive<{
   key: string
   kubeName: string
   namespace: string
+  batchId: string
   window: string
 }>({
   entityType: null,
@@ -44,6 +46,7 @@ const filters = reactive<{
   key: '',
   kubeName: '',
   namespace: '',
+  batchId: '',
   window: '24h',
 })
 
@@ -111,6 +114,7 @@ async function fetchAudit(): Promise<void> {
       ...(filters.key.trim() ? { key: filters.key.trim() } : {}),
       ...(filters.kubeName.trim() ? { kube_name: filters.kubeName.trim() } : {}),
       ...(filters.namespace.trim() ? { namespace: filters.namespace.trim() } : {}),
+      ...(filters.batchId.trim() ? { batch_id: filters.batchId.trim() } : {}),
       ...(gte ? { created_at_gte: gte } : {}),
     })
     rows.value = rep.results ?? []
@@ -167,38 +171,77 @@ function objectLabel(row: AuditMain): string {
   return row.kube_name ? `${target} @ ${row.kube_name}` : target
 }
 
-/** One change line: masked values show fingerprints, plain ones old → new. */
-function changeLabel(change: AuditChange): string {
+function filterByBatch(batchId: string): void {
+  filters.batchId = batchId
+  filters.window = 'all'
+  applyFilters()
+}
+
+function renderChangeRow(change: AuditChange) {
   const size = (v: number | string | null | undefined) => (v == null ? '' : `${v} B`)
-  if (change.old_hash || change.new_hash) {
-    const from = change.old_hash ? `${change.old_hash} (${size(change.old_size)})` : '—'
-    const to = change.new_hash ? `${change.new_hash} (${size(change.new_size)})` : '—'
-    const note = change.truncated ? ' · value too large, fingerprint only' : ' · value hidden'
-    return `${change.field}: ${from} → ${to}${note}`
-  }
-  const from = change.old == null ? '—' : change.old === '' ? '""' : change.old
-  const to = change.new == null ? '—' : change.new === '' ? '""' : change.new
-  return `${change.field}: ${from} → ${to}`
+  const isHashed = Boolean(change.old_hash || change.new_hash)
+  const from = isHashed
+    ? change.old_hash
+      ? `${change.old_hash} (${size(change.old_size)})`
+      : null
+    : change.old == null
+      ? null
+      : change.old === ''
+        ? '""'
+        : change.old
+  const to = isHashed
+    ? change.new_hash
+      ? `${change.new_hash} (${size(change.new_size)})`
+      : null
+    : change.new == null
+      ? null
+      : change.new === ''
+        ? '""'
+        : change.new
+
+  return h('div', { class: 'audit-diff' }, [
+    h('span', { class: 'audit-diff__field k-mono' }, change.field),
+    from !== null ? h('span', { class: 'audit-diff__old k-mono' }, from) : null,
+    h('span', { class: 'audit-diff__arrow' }, '→'),
+    to !== null ? h('span', { class: 'audit-diff__new k-mono' }, to) : h('span', { class: 'audit-diff__none' }, '—'),
+    isHashed
+      ? h(
+          'span',
+          { class: 'audit-diff__note' },
+          change.truncated ? 'fingerprint only (>4 KB)' : 'secret value hidden',
+        )
+      : null,
+  ])
 }
 
 function renderChanges(row: AuditMain) {
-  if (!row.changes.length) {
-    return h(NText, { depth: 3 }, { default: () => 'No field changes recorded.' })
-  }
-  return h(
-    NSpace,
-    { vertical: true, size: 4 },
-    {
-      default: () =>
-        row.changes.map((change) =>
-          h(
-            NText,
-            { code: true, style: 'font-size: 12px; word-break: break-all' },
-            { default: () => changeLabel(change) },
-          ),
+  const nodes = []
+  if (row.batch_id) {
+    nodes.push(
+      h('div', { class: 'audit-batch' }, [
+        h(NText, { depth: 3, style: 'font-size: 12px' }, { default: () => 'Batch:' }),
+        h(
+          NButton,
+          {
+            text: true,
+            size: 'tiny',
+            type: 'primary',
+            class: 'k-mono',
+            onClick: () => filterByBatch(row.batch_id!),
+          },
+          { default: () => row.batch_id },
         ),
-    },
-  )
+      ]),
+    )
+  }
+  if (!row.changes.length) {
+    nodes.push(
+      h(NText, { depth: 3, style: 'font-size: 12px' }, { default: () => 'No field changes recorded.' }),
+    )
+  } else {
+    nodes.push(...row.changes.map(renderChangeRow))
+  }
+  return h('div', { class: 'audit-diff-list' }, nodes)
 }
 
 const columns = computed<DataTableColumns<AuditMain>>(() => [
@@ -236,7 +279,16 @@ const columns = computed<DataTableColumns<AuditMain>>(() => [
     key: 'object',
     minWidth: 220,
     ellipsis: { tooltip: true },
-    render: (row) => h(NText, { code: true }, { default: () => objectLabel(row) }),
+    render: (row) =>
+      h(
+        NText,
+        {
+          code: true,
+          style:
+            'display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;',
+        },
+        { default: () => objectLabel(row) },
+      ),
   },
   ...(props.appId
     ? []
@@ -332,6 +384,18 @@ defineExpose({ refresh: fetchAudit })
           @clear="applyFilters"
         />
       </template>
+      <NTag
+        v-if="filters.batchId"
+        size="small"
+        type="info"
+        closable
+        @close="
+          filters.batchId = '';
+          applyFilters()
+        "
+      >
+        batch: {{ filters.batchId.slice(0, 12) }}…
+      </NTag>
     </NFlex>
 
     <!-- Mobile: card stack instead of a dense table. -->
@@ -385,8 +449,61 @@ defineExpose({ refresh: fetchAudit })
 }
 
 .audit-card {
-  border: 1px solid var(--n-border-color, rgba(128, 128, 128, 0.2));
+  border: 1px solid var(--k-border);
+  background: var(--k-surface);
   border-radius: 8px;
   padding: 10px 12px;
+}
+
+:deep(.audit-diff-list) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+:deep(.audit-batch) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+:deep(.audit-diff) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}
+
+:deep(.audit-diff__field) {
+  font-weight: 600;
+  color: var(--k-text);
+}
+
+:deep(.audit-diff__old) {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--k-red-soft);
+  color: var(--k-red);
+  word-break: break-all;
+}
+
+:deep(.audit-diff__arrow) {
+  color: var(--k-text-3);
+}
+
+:deep(.audit-diff__new) {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--k-brand-soft);
+  color: var(--k-brand-bright);
+  word-break: break-all;
+}
+
+:deep(.audit-diff__none),
+:deep(.audit-diff__note) {
+  color: var(--k-text-3);
+  font-size: 11.5px;
 }
 </style>

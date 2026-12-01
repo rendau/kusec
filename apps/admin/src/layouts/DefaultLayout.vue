@@ -1,58 +1,77 @@
 <script setup lang="ts">
-import { computed, h, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Component as VueComponent } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
-  NButton,
   NDropdown,
   NIcon,
-  NLayout,
-  NLayoutHeader,
-  NLayoutSider,
-  NLayoutContent,
-  NMenu,
-  NTag,
   NTooltip,
   useDialog,
   useThemeVars,
 } from 'naive-ui'
-import type { DropdownOption, MenuOption } from 'naive-ui'
-import { CloudDownload, CloudUpload, Menu2 } from '@vicons/tabler'
+import type { DropdownOption } from 'naive-ui'
+import {
+  Apps,
+  Archive,
+  CloudDownload,
+  CloudUpload,
+  DeviceDesktop,
+  History,
+  Home,
+  Key,
+  Menu2,
+  Moon,
+  Search,
+  Sun,
+  Users,
+  X,
+} from '@vicons/tabler'
 import { storeToRefs } from 'pinia'
 
 import { useAppStore } from '@/stores/app'
+import type { ThemeMode } from '@/stores/app'
+import { useAppsStore } from '@/stores/apps'
 import { useAuthStore } from '@/stores/auth'
-import { useKubeSync } from '@/composables/useKubeSync'
 import { useBreakpoint } from '@/composables/useBreakpoint'
+import { useKubeSync } from '@/composables/useKubeSync'
 
 import AppNavSidebar from '@/components/app/AppNavSidebar.vue'
+import CommandPaletteModal from '@/components/common/CommandPaletteModal.vue'
 import KubeImportModal from '@/components/kube/KubeImportModal.vue'
 import KubeSyncReportModal from '@/components/kube/KubeSyncReportModal.vue'
-import { useAppsStore } from '@/stores/apps'
 
 const appStore = useAppStore()
-const { sidebarCollapsed, sidebarWidth } = storeToRefs(appStore)
+const { sidebarWidth, themeMode, isDark, commandPaletteOpen } = storeToRefs(appStore)
 const themeVars = useThemeVars()
-
-// On small screens the sidebar becomes an overlay drawer toggled from the
-// header, instead of an always-on resizable column.
 const { isMobile } = useBreakpoint()
 const mobileNavOpen = ref(false)
 
-// Desktop honours the stored collapse preference; mobile uses the drawer state.
-const siderCollapsed = computed(() =>
-  isMobile.value ? !mobileNavOpen.value : sidebarCollapsed.value,
-)
+const authStore = useAuthStore()
+const appsStore = useAppsStore()
+const router = useRouter()
+const route = useRoute()
+const dialog = useDialog()
 
-function onSiderCollapsed(collapsed: boolean): void {
-  if (isMobile.value) {
-    mobileNavOpen.value = !collapsed
-  } else {
-    appStore.toggleSidebar()
-  }
+const { syncing, confirmSync, report, reportVisible } = useKubeSync()
+const showImport = ref(false)
+
+async function onImported(): Promise<void> {
+  await appsStore.refresh()
 }
 
-// Drag the right edge of the sidebar to resize it.
+// Show the middle sidebar only on Application routes; wide tables get 100% width.
+const showMiddleSidebar = computed(
+  () => route.name === 'app-home' || route.name === 'app-workspace',
+)
+
+watch(
+  () => route.fullPath,
+  () => {
+    mobileNavOpen.value = false
+  },
+)
+
+// Drag the right edge of the middle sidebar to resize it.
 function startResize(event: MouseEvent): void {
   event.preventDefault()
   const startX = event.clientX
@@ -75,95 +94,91 @@ function startResize(event: MouseEvent): void {
   document.body.style.cursor = 'col-resize'
 }
 
-const authStore = useAuthStore()
-const router = useRouter()
-const dialog = useDialog()
-
-// Global "sync all accessible apps" action — lives in the header so it stays
-// reachable from any page (per-app sync lives inside each app's workspace).
-// The report state is shared across call sites, so this single modal also
-// shows results of per-app syncs triggered from a workspace.
-const { syncing, confirmSync, report, reportVisible } = useKubeSync()
-
-// Importing cluster secrets / config maps is admin-only.
-const appsStore = useAppsStore()
-const showImport = ref(false)
-
-async function onImported(): Promise<void> {
-  await appsStore.refresh()
+interface NavLink {
+  key: string
+  label: string
+  to: string
+  icon: VueComponent
 }
 
-const route = useRoute()
+const navItems = computed<NavLink[]>(() => [
+  { key: 'home', label: 'Dashboard', to: '/', icon: Home },
+  { key: 'apps', label: 'Applications', to: '/app', icon: Apps },
+  { key: 'audit', label: 'Audit', to: '/audit', icon: History },
+  { key: 'api-keys', label: 'API keys', to: '/api-key', icon: Key },
+  ...(authStore.isAdmin
+    ? [
+        { key: 'users', label: 'Users', to: '/usr', icon: Users },
+        { key: 'inactive', label: 'Inactive', to: '/inactive', icon: Archive },
+      ]
+    : []),
+])
 
-// Auto-close the mobile drawer after navigating to another page/app.
-watch(
-  () => route.fullPath,
-  () => {
-    mobileNavOpen.value = false
-  },
-)
-
-// Primary nav lives in the header now; the sidebar is dedicated to applications.
-const navActiveKey = computed(() => {
+const activeNavKey = computed<string>(() => {
   const name = route.name as string | undefined
+  if (name === 'app-home' || name === 'app-workspace') return 'apps'
   if (name === 'usr-list') return 'users'
   if (name === 'api-key-list') return 'api-keys'
   if (name === 'audit') return 'audit'
   if (name === 'inactive') return 'inactive'
   if (name === 'home') return 'home'
-  return null
+  return ''
 })
 
-function renderRouterLink(to: string, label: string): VueComponent {
-  return () => h(RouterLink, { to }, { default: () => label })
-}
-
-const navOptions = computed<MenuOption[]>(() => [
-  { label: renderRouterLink('/', 'Dashboard'), key: 'home' },
-  ...(authStore.isAdmin
-    ? [{ label: renderRouterLink('/usr', 'Users'), key: 'users' }]
-    : []),
-  { label: renderRouterLink('/api-key', 'API keys'), key: 'api-keys' },
-  { label: renderRouterLink('/audit', 'Audit'), key: 'audit' },
-  ...(authStore.isAdmin
-    ? [{ label: renderRouterLink('/inactive', 'Inactive'), key: 'inactive' }]
-    : []),
-])
+const currentPageTitle = computed<string>(() => {
+  const title = route.meta.title
+  return typeof title === 'string' && title ? title : 'Kusec'
+})
 
 const profileName = computed(
   () => authStore.profile?.name || authStore.profile?.username || 'User',
 )
+const profileInitial = computed(() => profileName.value.slice(0, 1).toUpperCase())
 const profileRole = computed(() => (authStore.isAdmin ? 'admin' : 'user'))
 
+const themeIcon = computed<VueComponent>(() => {
+  if (themeMode.value === 'system') return DeviceDesktop
+  return isDark.value ? Moon : Sun
+})
+
+const themeTooltip = computed<string>(() => {
+  if (themeMode.value === 'system') return 'Theme: System'
+  return isDark.value ? 'Theme: Nordic Night (Dark)' : 'Theme: Nordic Slate (Light)'
+})
+
+const themeMenuOptions = computed<DropdownOption[]>(() => [
+  {
+    label: `${themeMode.value === 'system' ? '✓ ' : ''}System`,
+    key: 'system',
+  },
+  {
+    label: `${themeMode.value === 'dark' ? '✓ ' : ''}Nordic Night (Dark)`,
+    key: 'dark',
+  },
+  {
+    label: `${themeMode.value === 'light' ? '✓ ' : ''}Nordic Slate (Light)`,
+    key: 'light',
+  },
+])
+
+function onThemeSelect(key: string | number): void {
+  appStore.setThemeMode(key as ThemeMode)
+}
+
 const userMenuOptions = computed<DropdownOption[]>(() => [
-  // On mobile the header nav is hidden, so surface those links here.
-  ...(isMobile.value
-    ? [
-        { label: 'Dashboard', key: 'home' },
-        ...(authStore.isAdmin ? [{ label: 'Users', key: 'users' }] : []),
-        { label: 'API keys', key: 'api-keys' },
-        { label: 'Audit', key: 'audit' },
-        ...(authStore.isAdmin ? [{ label: 'Inactive', key: 'inactive' }] : []),
-        { type: 'divider', key: 'd0' } as DropdownOption,
-      ]
-    : []),
+  {
+    label: `${profileName.value} (${profileRole.value})`,
+    key: 'identity',
+    disabled: true,
+  },
+  { type: 'divider', key: 'd0' },
   { label: 'My profile', key: 'profile' },
   { type: 'divider', key: 'd1' },
   { label: 'Log out', key: 'logout' },
 ])
 
 function onUserMenuSelect(key: string | number): void {
-  if (key === 'home') {
-    void router.push({ name: 'home' })
-  } else if (key === 'users') {
-    void router.push({ name: 'usr-list' })
-  } else if (key === 'api-keys') {
-    void router.push({ name: 'api-key-list' })
-  } else if (key === 'audit') {
-    void router.push({ name: 'audit' })
-  } else if (key === 'inactive') {
-    void router.push({ name: 'inactive' })
-  } else if (key === 'profile') {
+  if (key === 'profile') {
     void router.push({ name: 'profile' })
   } else if (key === 'logout') {
     confirmLogout()
@@ -176,9 +191,6 @@ function confirmLogout(): void {
     content: 'You will be signed out on all your devices. Continue?',
     positiveText: 'Log out',
     negativeText: 'Cancel',
-    // The dialog stays open (spinner, buttons locked) while the server
-    // revokes the tokens. `logout` never rejects and always drops the local
-    // session, so the redirect follows whatever the server answered.
     onPositiveClick: async () => {
       logoutDialog.loading = true
       await authStore.logout()
@@ -189,247 +201,570 @@ function confirmLogout(): void {
 </script>
 
 <template>
-  <NLayout position="absolute">
-    <NLayoutHeader bordered class="app-header">
-      <div class="app-header__left">
-        <NButton
-          quaternary
-          circle
-          class="app-header__burger"
+  <div class="shell" :class="{ 'shell--mobile': isMobile }">
+    <!-- Mobile Top Bar -->
+    <header v-if="isMobile" class="m-bar">
+      <div class="m-bar__left">
+        <button
+          type="button"
+          class="rail-btn"
           aria-label="Toggle navigation"
           @click="mobileNavOpen = !mobileNavOpen"
         >
-          <template #icon>
-            <NIcon :component="Menu2" />
-          </template>
-        </NButton>
-        <RouterLink to="/" class="app-header__brand">
-          <img src="/favicon.svg" alt="" class="app-header__logo" />
-          <span class="app-header__title">Kusec</span>
+          <NIcon :component="Menu2" />
+        </button>
+        <RouterLink to="/" class="m-bar__brand">
+          <img src="/favicon.svg" alt="" class="m-bar__logo" />
+          <span class="m-bar__title">{{ currentPageTitle }}</span>
         </RouterLink>
-        <NMenu
-          mode="horizontal"
-          :value="navActiveKey"
-          :options="navOptions"
-          class="app-header__nav"
-        />
       </div>
-      <div class="app-header__right">
-        <NTooltip v-if="authStore.isAdmin">
-          <template #trigger>
-            <NButton
-              quaternary
-              circle
-              aria-label="Import from cluster"
-              @click="showImport = true"
-            >
-              <template #icon>
-                <NIcon :component="CloudDownload" />
-              </template>
-            </NButton>
-          </template>
-          Import from cluster
-        </NTooltip>
-        <NTooltip>
-          <template #trigger>
-            <NButton
-              quaternary
-              circle
-              :loading="syncing"
-              aria-label="Sync all to Kubernetes"
-              @click="confirmSync()"
-            >
-              <template #icon>
-                <NIcon :component="CloudUpload" />
-              </template>
-            </NButton>
-          </template>
-          Sync all to Kubernetes
-        </NTooltip>
-        <NDropdown
-          trigger="click"
-          :options="userMenuOptions"
-          @select="onUserMenuSelect"
+      <div class="m-bar__right">
+        <button
+          type="button"
+          class="rail-btn"
+          aria-label="Search (Cmd+K)"
+          @click="appStore.openCommandPalette()"
         >
-          <button class="app-header__user" type="button">
-            <span class="app-header__user-name">{{ profileName }}</span>
-            <NTag size="small" :type="authStore.isAdmin ? 'success' : 'default'">
-              {{ profileRole }}
-            </NTag>
+          <NIcon :component="Search" />
+        </button>
+        <NDropdown trigger="click" :options="themeMenuOptions" @select="onThemeSelect">
+          <button type="button" class="rail-btn" :aria-label="themeTooltip">
+            <NIcon :component="themeIcon" />
+          </button>
+        </NDropdown>
+        <NDropdown trigger="click" :options="userMenuOptions" @select="onUserMenuSelect">
+          <button type="button" class="avatar-btn" :aria-label="profileName">
+            {{ profileInitial }}
           </button>
         </NDropdown>
       </div>
-    </NLayoutHeader>
-    <NLayout has-sider position="absolute" style="top: 56px">
-      <NLayoutSider
-        bordered
-        collapse-mode="width"
-        :collapsed-width="0"
-        :width="isMobile ? 280 : sidebarWidth"
-        :collapsed="siderCollapsed"
-        :position="isMobile ? 'absolute' : 'static'"
-        :show-trigger="isMobile ? false : 'arrow-circle'"
-        :class="{ 'sider--overlay': isMobile }"
-        @update:collapsed="onSiderCollapsed"
-      >
-        <div class="sider-wrap">
-          <AppNavSidebar />
-          <div
-            v-if="!isMobile && !sidebarCollapsed"
-            class="sider-resizer"
-            @mousedown="startResize"
-          />
-        </div>
-      </NLayoutSider>
-      <div
-        v-if="isMobile && mobileNavOpen"
-        class="sider-backdrop"
-        @click="mobileNavOpen = false"
-      />
-      <NLayoutContent class="app-content">
-        <RouterView v-slot="{ Component, route: current }">
-          <Transition name="page" mode="out-in">
-            <component :is="Component" :key="current.path" />
-          </Transition>
-        </RouterView>
-      </NLayoutContent>
-    </NLayout>
+    </header>
 
+    <!-- Desktop Left Icon Rail -->
+    <nav v-else class="rail" aria-label="Primary navigation">
+      <div class="rail__group">
+        <NTooltip placement="right">
+          <template #trigger>
+            <RouterLink to="/" class="rail__brand" aria-label="Kusec Dashboard">
+              <img src="/mark.svg" alt="Kusec" class="rail__logo" />
+            </RouterLink>
+          </template>
+          Kusec
+        </NTooltip>
+
+        <div class="rail__sep" />
+
+        <NTooltip v-for="item in navItems" :key="item.key" placement="right">
+          <template #trigger>
+            <RouterLink
+              :to="item.to"
+              class="rail-btn"
+              :class="{ 'rail-btn--active': activeNavKey === item.key }"
+              :aria-label="item.label"
+            >
+              <NIcon :component="item.icon" />
+            </RouterLink>
+          </template>
+          {{ item.label }}
+        </NTooltip>
+      </div>
+
+      <div class="rail__group">
+        <NTooltip placement="right">
+          <template #trigger>
+            <button
+              type="button"
+              class="rail-btn"
+              aria-label="Quick search (⌘K)"
+              @click="appStore.openCommandPalette()"
+            >
+              <NIcon :component="Search" />
+            </button>
+          </template>
+          Quick search (⌘K)
+        </NTooltip>
+
+        <div class="rail__sep" />
+
+        <NTooltip v-if="authStore.isAdmin" placement="right">
+          <template #trigger>
+            <button
+              type="button"
+              class="rail-btn"
+              aria-label="Import from cluster"
+              @click="showImport = true"
+            >
+              <NIcon :component="CloudDownload" />
+            </button>
+          </template>
+          Import from cluster
+        </NTooltip>
+
+        <NTooltip placement="right">
+          <template #trigger>
+            <button
+              type="button"
+              class="rail-btn"
+              :class="{ 'rail-btn--spin': syncing }"
+              :disabled="syncing"
+              aria-label="Sync all apps to Kubernetes"
+              @click="confirmSync()"
+            >
+              <NIcon :component="CloudUpload" />
+            </button>
+          </template>
+          Sync all accessible apps to Kubernetes
+        </NTooltip>
+
+        <div class="rail__sep" />
+
+        <NDropdown
+          trigger="click"
+          placement="right-end"
+          :options="themeMenuOptions"
+          @select="onThemeSelect"
+        >
+          <NTooltip placement="right">
+            <template #trigger>
+              <button type="button" class="rail-btn" :aria-label="themeTooltip">
+                <NIcon :component="themeIcon" />
+              </button>
+            </template>
+            {{ themeTooltip }}
+          </NTooltip>
+        </NDropdown>
+
+        <NDropdown
+          trigger="click"
+          placement="right-end"
+          :options="userMenuOptions"
+          @select="onUserMenuSelect"
+        >
+          <NTooltip placement="right">
+            <template #trigger>
+              <button type="button" class="avatar-btn" :aria-label="profileName">
+                {{ profileInitial }}
+              </button>
+            </template>
+            {{ profileName }} ({{ profileRole }})
+          </NTooltip>
+        </NDropdown>
+      </div>
+    </nav>
+
+    <!-- Desktop Middle Sidebar (only on Applications routes) -->
+    <aside
+      v-if="!isMobile && showMiddleSidebar"
+      class="mid-sider"
+      :style="{ width: `${sidebarWidth}px` }"
+    >
+      <AppNavSidebar />
+      <div class="mid-sider__resizer" @mousedown="startResize" />
+    </aside>
+
+    <!-- Unified Mobile Drawer (Global Nav + Applications/Objects together) -->
+    <div
+      v-if="isMobile && mobileNavOpen"
+      class="m-drawer-backdrop"
+      @click.self="mobileNavOpen = false"
+    >
+      <aside class="m-drawer">
+        <div class="m-drawer__head">
+          <span class="m-drawer__title">Navigation</span>
+          <button
+            type="button"
+            class="m-drawer__close"
+            aria-label="Close navigation"
+            @click="mobileNavOpen = false"
+          >
+            <NIcon :component="X" />
+          </button>
+        </div>
+
+        <div class="m-drawer__nav">
+          <RouterLink
+            v-for="item in navItems"
+            :key="item.key"
+            :to="item.to"
+            class="m-drawer__link"
+            :class="{ 'm-drawer__link--active': activeNavKey === item.key }"
+          >
+            <NIcon :component="item.icon" />
+            <span>{{ item.label }}</span>
+          </RouterLink>
+        </div>
+
+        <div class="m-drawer__quick">
+          <button
+            v-if="authStore.isAdmin"
+            type="button"
+            class="m-drawer__action"
+            @click="
+              mobileNavOpen = false;
+              showImport = true
+            "
+          >
+            <NIcon :component="CloudDownload" />
+            <span>Import</span>
+          </button>
+          <button
+            type="button"
+            class="m-drawer__action"
+            :disabled="syncing"
+            @click="
+              mobileNavOpen = false;
+              confirmSync()
+            "
+          >
+            <NIcon :component="CloudUpload" />
+            <span>Sync all</span>
+          </button>
+        </div>
+
+        <div class="m-drawer__apps">
+          <AppNavSidebar />
+        </div>
+      </aside>
+    </div>
+
+    <!-- Main Workspace / Page Content -->
+    <main class="shell__main" :class="{ 'shell__main--flush': showMiddleSidebar }">
+      <RouterView v-slot="{ Component, route: current }">
+        <Transition name="page" mode="out-in">
+          <div :key="current.path" class="shell__view">
+            <component :is="Component" />
+          </div>
+        </Transition>
+      </RouterView>
+    </main>
+
+    <CommandPaletteModal
+      v-model:show="commandPaletteOpen"
+      @import="showImport = true"
+      @sync-all="confirmSync()"
+      @sync-app="(payload) => confirmSync(payload)"
+    />
     <KubeImportModal v-model:show="showImport" @imported="onImported" />
     <KubeSyncReportModal v-model:show="reportVisible" :report="report" />
-  </NLayout>
+  </div>
 </template>
 
 <style scoped>
-.app-header {
+.shell {
   display: flex;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--k-bg);
+  color: var(--k-text);
+}
+
+.shell--mobile {
+  flex-direction: column;
+}
+
+/* Desktop Left Icon Rail */
+.rail {
+  width: 54px;
+  flex-shrink: 0;
+  background: var(--k-rail);
+  border-right: 1px solid var(--k-rail-border);
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  height: 56px;
-  padding: 0 24px;
+  padding: 12px 0;
+  z-index: 10;
 }
 
-.app-header__left {
+.rail__group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.rail__brand {
   display: flex;
   align-items: center;
-  gap: 24px;
-  min-width: 0;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
 }
 
-/* Hamburger toggles the overlay drawer; shown only on small screens. */
-.app-header__burger {
-  display: none;
-}
-
-.app-header__brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  text-decoration: none;
-  color: inherit;
-}
-
-.app-header__logo {
-  width: 24px;
-  height: 24px;
+.rail__logo {
+  width: 26px;
+  height: 26px;
   display: block;
 }
 
-.app-header__title {
+.rail__sep {
+  width: 24px;
+  height: 1px;
+  background: var(--k-rail-border);
+  margin: 4px 0;
+}
+
+.rail-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--k-rail-text);
   font-size: 18px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.app-header__nav {
-  background: transparent;
-}
-
-.app-header__right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.app-header__user {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  background: transparent;
-  border: none;
-  border-radius: 6px;
   cursor: pointer;
-  color: inherit;
-  font: inherit;
+  text-decoration: none;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
 }
 
-.app-header__user:hover {
-  background: rgba(128, 128, 128, 0.12);
+.rail-btn:hover {
+  background: var(--k-rail-hover);
+  color: #ffffff;
 }
 
-.app-content {
-  padding: 24px;
+.rail-btn--active {
+  background: var(--k-rail-active-bg);
+  color: var(--k-rail-active-fg);
 }
 
-/* The mobile drawer floats above the content; the backdrop dims the rest. */
-.sider--overlay {
-  z-index: 20;
+.rail-btn--active:hover {
+  background: var(--k-rail-active-bg);
+  color: var(--k-rail-active-fg);
 }
 
-.sider-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 15;
-  background: rgba(0, 0, 0, 0.45);
+.rail-btn--spin {
+  opacity: 0.6;
 }
 
-@media (max-width: 768px) {
-  .app-header {
-    padding: 0 12px;
-    gap: 8px;
-  }
-
-  .app-header__left {
-    gap: 8px;
-  }
-
-  .app-header__burger {
-    display: inline-flex;
-  }
-
-  /* The horizontal page nav moves into the sidebar drawer on mobile. */
-  .app-header__nav {
-    display: none;
-  }
-
-  .app-header__user-name {
-    display: none;
-  }
-
-  .app-content {
-    padding: 16px 12px;
-  }
+.avatar-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: none;
+  background: var(--k-brand);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
 }
 
-.sider-wrap {
+.avatar-btn:hover {
+  filter: brightness(1.08);
+}
+
+/* Middle Sidebar */
+.mid-sider {
   position: relative;
+  flex-shrink: 0;
   height: 100%;
+  background: var(--k-sidebar);
+  border-right: 1px solid var(--k-border);
+  overflow: hidden;
 }
 
-/* Drag handle on the sidebar's right edge. */
-.sider-resizer {
+.mid-sider__resizer {
   position: absolute;
   top: 0;
   right: 0;
-  width: 6px;
+  width: 5px;
   height: 100%;
   cursor: col-resize;
-  z-index: 1;
+  z-index: 2;
 }
 
-.sider-resizer:hover,
-.sider-resizer:active {
-  background: v-bind('`${themeVars.primaryColor}4d`');
+.mid-sider__resizer:hover,
+.mid-sider__resizer:active {
+  background: v-bind('`${themeVars.primaryColor}55`');
+}
+
+/* Main Content */
+.shell__main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 24px;
+}
+
+.shell__main--flush {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.shell__view {
+  min-height: 0;
+}
+
+.shell__main--flush > .shell__view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* Mobile Header */
+.m-bar {
+  height: 52px;
+  flex-shrink: 0;
+  padding: 0 10px;
+  background: var(--k-rail);
+  border-bottom: 1px solid var(--k-rail-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.m-bar__left,
+.m-bar__right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.m-bar__brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #ffffff;
+  text-decoration: none;
+  min-width: 0;
+}
+
+.m-bar__logo {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.m-bar__title {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Mobile Drawer */
+.m-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+}
+
+.m-drawer {
+  width: min(300px, 86vw);
+  height: 100%;
+  background: var(--k-sidebar);
+  border-right: 1px solid var(--k-border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.m-drawer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--k-border);
+}
+
+.m-drawer__title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.m-drawer__close {
+  border: none;
+  background: transparent;
+  color: var(--k-text-2);
+  cursor: pointer;
+  padding: 4px;
+  display: inline-flex;
+  font-size: 18px;
+}
+
+.m-drawer__nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid var(--k-border);
+}
+
+.m-drawer__link {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  text-decoration: none;
+  color: var(--k-text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.m-drawer__link--active {
+  background: var(--k-sidebar-active);
+  color: var(--k-brand-bright);
+  font-weight: 600;
+}
+
+.m-drawer__quick {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--k-border);
+}
+
+.m-drawer__action {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--k-border);
+  background: var(--k-surface);
+  color: var(--k-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.m-drawer__apps {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 768px) {
+  .shell__main {
+    padding: 14px 12px;
+  }
+
+  .shell__main--flush {
+    padding: 0;
+  }
 }
 </style>
